@@ -52,16 +52,17 @@ class LoansTransformer @Inject() extends Transformer {
   def transformToEtmp(srn: Srn, initialUA: UserAnswers)(implicit request: DataRequest[?]): Option[Loans] = {
     val optSchemeHadLoans = request.userAnswers.get(LoansMadeOrOutstandingPage(srn))
     if (optSchemeHadLoans.nonEmpty || isPrePopulation) {
+      val loanRecipients = request.userAnswers.map(IdentityTypes(srn, IdentitySubject.LoanRecipient))
+      val loansToSubmit = if (optSchemeHadLoans.contains(false)) Map.empty[String, IdentityType] else loanRecipients
       Some(
         Loans(
           Option
-            .when(request.userAnswers.get(loans) == initialUA.get(loans))(
+            .when(loansToSubmit == loanRecipients && request.userAnswers.get(loans) == initialUA.get(loans))(
               request.userAnswers.get(LoansRecordVersionPage(srn))
             )
             .flatten,
           optSchemeHadLoans,
-          request.userAnswers
-            .map(IdentityTypes(srn, IdentitySubject.LoanRecipient))
+          loansToSubmit
             .map { case (key, identityType) =>
               key.toIntOption.flatMap(i => refineV[OneTo5000](i + 1).toOption) match {
                 case None => None
