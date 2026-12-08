@@ -36,6 +36,7 @@ import pages.nonsipp.shares._
 import play.api.mvc.AnyContentAsEmpty
 import models.requests.psr._
 import config.Constants.PREPOPULATION_FLAG
+import pages.nonsipp.FbVersionPage
 import org.scalatest.OptionValues
 import models.HowSharesDisposed._
 
@@ -53,7 +54,7 @@ class SharesTransformerSpec extends AnyFreeSpec with Matchers with OptionValues 
 
   private val transformer = new SharesTransformer
 
-  def sharesBlankTotalIncome(prePopulated: Option[Boolean], recordVersion: Option[String]): Shares =
+  def sharesWithMissingAmounts(prePopulated: Option[Boolean], recordVersion: Option[String]): Shares =
     Shares(
       recordVersion = recordVersion,
       optDidSchemeHoldAnyShares = None,
@@ -78,7 +79,7 @@ class SharesTransformerSpec extends AnyFreeSpec with Matchers with OptionValues 
               optConnectedPartyStatus = None,
               costOfShares = money.value,
               supportedByIndepValuation = true,
-              optTotalAssetValue = Some(money.value),
+              optTotalAssetValue = None,
               optTotalDividendsOrReceipts = None
             ),
             optDisposedSharesTransaction = None
@@ -834,40 +835,61 @@ class SharesTransformerSpec extends AnyFreeSpec with Matchers with OptionValues 
       )
     }
 
-    "should not default total income to zero when prePopulated entity is not yet checked" in {
+    "should leave missing share amounts unanswered when a pre-populated transaction is unchecked" in {
       val result = transformer.transformFromEtmp(
         emptyUserAnswers,
         srn,
-        sharesBlankTotalIncome(prePopulated = Some(false), recordVersion = Some("001"))
+        sharesWithMissingAmounts(prePopulated = Some(false), recordVersion = Some("001"))
       )
       result.fold(
         ex => fail(ex.getMessage),
-        userAnswers => userAnswers.get(SharesTotalIncomePage(srn, 1)) mustBe None
+        userAnswers => {
+          userAnswers.get(TotalAssetValuePage(srn, 1)) mustBe None
+          userAnswers.get(SharesTotalIncomePage(srn, 1)) mustBe None
+        }
       )
     }
 
-    "should default total income to zero when prePopulated entity is checked" in {
+    "should default missing share amounts to zero when a pre-populated transaction is checked" in {
       val result = transformer.transformFromEtmp(
         emptyUserAnswers,
         srn,
-        sharesBlankTotalIncome(prePopulated = Some(true), recordVersion = Some("001"))
+        sharesWithMissingAmounts(prePopulated = Some(true), recordVersion = Some("001"))
       )
       result.fold(
         ex => fail(ex.getMessage),
-        userAnswers => userAnswers.get(SharesTotalIncomePage(srn, 1)) mustBe Some(Money(0))
+        userAnswers => {
+          userAnswers.get(TotalAssetValuePage(srn, 1)) mustBe Some(Money(0))
+          userAnswers.get(SharesTotalIncomePage(srn, 1)) mustBe Some(Money(0))
+        }
       )
     }
 
-    "should default total income to zero when the version of the return is more than 1" in {
+    "should default missing share amounts to zero on a later version of the return" in {
       val result = transformer.transformFromEtmp(
-        emptyUserAnswers,
+        emptyUserAnswers.unsafeSet(FbVersionPage(srn), "002"),
         srn,
-        sharesBlankTotalIncome(prePopulated = None, recordVersion = Some("002"))
+        sharesWithMissingAmounts(prePopulated = Some(false), recordVersion = Some("001"))
       )
       result.fold(
         ex => fail(ex.getMessage),
-        userAnswers => userAnswers.get(SharesTotalIncomePage(srn, 1)) mustBe Some(Money(0))
+        userAnswers => {
+          userAnswers.get(TotalAssetValuePage(srn, 1)) mustBe Some(Money(0))
+          userAnswers.get(SharesTotalIncomePage(srn, 1)) mustBe Some(Money(0))
+        }
       )
+    }
+
+    "should send zero for a missing asset value on a retrieved sponsoring-employer acquisition" in {
+      val shares = sharesWithMissingAmounts(prePopulated = None, recordVersion = Some("001"))
+        .copy(optDidSchemeHoldAnyShares = Some(true))
+      val userAnswers = transformer.transformFromEtmp(emptyUserAnswers, srn, shares).get
+
+      userAnswers.get(TotalAssetValuePage(srn, 2)) mustBe None
+      userAnswers.get(TotalAssetValuePage(srn, 3)) mustBe None
+
+      val result = transformer.transformToEtmp(srn, userAnswers)(using DataRequest(allowedAccessRequest, userAnswers))
+      result.value.optShareTransactions.value.head.heldSharesTransaction.optTotalAssetValue mustBe Some(0.0)
     }
 
     "when shareTransactionList has no disposals" in {
