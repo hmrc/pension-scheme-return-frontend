@@ -573,22 +573,27 @@ class SharesTransformer @Inject() extends Transformer {
               SharesFromConnectedPartyPage(srn, index) -> connectedPartyStatus
             )
 
-            val optTotalAssetValue = heldSharesTransaction.optTotalAssetValue.map(totalAssetValue =>
-              TotalAssetValuePage(srn, index) -> Money(totalAssetValue)
+            val nameOfSharesCompany = shareIdentification.nameOfSharesCompany
+            lazy val defaultMissingShareAmountsToZero = shouldDefaultToZeroIfMissing(
+              userAnswers = userAnswers,
+              srn = srn,
+              index = index,
+              transactionPrepopulated = shareTransaction.prePopulated,
+              nameToLog = nameOfSharesCompany
             )
 
-            val optTotalDividendsOrReceipts = {
-              val nameOfSharesCompany = shareTransaction.shareIdentification.nameOfSharesCompany
-              if (
-                heldSharesTransaction.optTotalDividendsOrReceipts.isEmpty &&
-                shouldDefaultToZeroIfMissing(
-                  userAnswers = userAnswers,
-                  srn = srn,
-                  index = index,
-                  transactionPrepopulated = shareTransaction.prePopulated,
-                  nameToLog = nameOfSharesCompany
-                )
-              ) {
+            val optTotalAssetValue = heldSharesTransaction.optTotalAssetValue
+              .orElse(
+                Option.when(
+                  typeOfSharesHeld == SponsoringEmployer &&
+                    heldSharesTransaction.schemeHoldShare == Acquisition &&
+                    defaultMissingShareAmountsToZero
+                )(0.0)
+              )
+              .map(totalAssetValue => TotalAssetValuePage(srn, index) -> Money(totalAssetValue))
+
+            val optTotalDividendsOrReceipts =
+              if (heldSharesTransaction.optTotalDividendsOrReceipts.isEmpty && defaultMissingShareAmountsToZero) {
                 logger.info(
                   s"shares index: $index, name: $nameOfSharesCompany optTotalDividendsOrReceipts - defaulting to zero"
                 )
@@ -601,7 +606,6 @@ class SharesTransformer @Inject() extends Transformer {
                   SharesTotalIncomePage(srn, index) -> Money(totalDividendsOrReceipts)
                 )
               }
-            }
 
             val progress = indexes.map(index => SharesProgress(srn, index) -> SectionJourneyStatus.Completed)
 
