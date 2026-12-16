@@ -26,15 +26,19 @@ import navigation.JourneyNavigator
 import models._
 import pages.nonsipp.common._
 import pages.nonsipp.loansmadeoroutstanding._
+import utils.nonsipp.check.LoansCheckStatusUtils
 
 object LoansMadeOrOutstandingNavigator extends JourneyNavigator {
 
   override def normalRoutes: UserAnswers => PartialFunction[Page, Call] = userAnswers => {
     case page @ LoansMadeOrOutstandingPage(srn) =>
-      if (userAnswers.get(page).contains(true)) {
-        controllers.nonsipp.loansmadeoroutstanding.routes.WhatYouWillNeedLoansController.onPageLoad(srn)
-      } else {
-        controllers.nonsipp.routes.TaskListController.onPageLoad(srn)
+      userAnswers.get(page) match {
+        case Some(true) if LoansCheckStatusUtils.checkLoansSection(userAnswers, srn) =>
+          controllers.nonsipp.loansmadeoroutstanding.routes.LoansListController.onPageLoad(srn, page = 1, NormalMode)
+        case Some(true) =>
+          controllers.nonsipp.loansmadeoroutstanding.routes.WhatYouWillNeedLoansController.onPageLoad(srn)
+        case _ =>
+          controllers.nonsipp.routes.TaskListController.onPageLoad(srn)
       }
 
     case WhatYouWillNeedLoansPage(srn) =>

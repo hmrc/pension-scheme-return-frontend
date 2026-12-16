@@ -70,7 +70,15 @@ class LoansListController @Inject() (
 
   def onPageLoad(srn: Srn, page: Int, mode: Mode): Action[AnyContent] = identifyAndRequireData(srn) {
     implicit request =>
-      onPageLoadCommon(srn, page, mode, showBackLink = true)
+      val userAnswers = request.userAnswers
+      if (
+        mode == NormalMode && isPrePopulation && userAnswers.get(LoansMadeOrOutstandingPage(srn)).isEmpty &&
+        LoansCheckStatusUtils.checkLoansSection(userAnswers, srn)
+      ) {
+        Redirect(routes.LoansMadeOrOutstandingController.onPageLoad(srn, NormalMode))
+      } else {
+        onPageLoadCommon(srn, page, mode, showBackLink = true)
+      }
   }
 
   def onPageLoadViewOnly(

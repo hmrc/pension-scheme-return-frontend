@@ -313,26 +313,22 @@ object TaskListStatusUtils {
     userAnswers: UserAnswers,
     srn: Srn,
     isPrePop: Boolean
-  ): (TaskListStatus, String) =
-    if (isPrePop && LoansCheckStatusUtils.checkLoansSection(userAnswers, srn)) {
-      (
-        Check,
-        controllers.nonsipp.loansmadeoroutstanding.routes.LoansListController
-          .onPageLoad(srn, 1, NormalMode)
-          .url
-      )
-    } else {
-      val wereLoans = userAnswers.get(LoansMadeOrOutstandingPage(srn))
-      val numRecorded = userAnswers.get(LoansProgress.all()).getOrElse(Map.empty).count(_._2.completed)
-      val firstQuestionPageUrl =
-        controllers.nonsipp.loansmadeoroutstanding.routes.LoansMadeOrOutstandingController
-          .onPageLoad(srn, NormalMode)
-          .url
+  ): (TaskListStatus, String) = {
+    val wereLoans = userAnswers.get(LoansMadeOrOutstandingPage(srn))
+    val firstQuestionPageUrl =
+      controllers.nonsipp.loansmadeoroutstanding.routes.LoansMadeOrOutstandingController
+        .onPageLoad(srn, NormalMode)
+        .url
 
-      val listPageUrl =
-        controllers.nonsipp.loansmadeoroutstanding.routes.LoansListController
-          .onPageLoad(srn, 1, NormalMode)
-          .url
+    val listPageUrl =
+      controllers.nonsipp.loansmadeoroutstanding.routes.LoansListController
+        .onPageLoad(srn, 1, NormalMode)
+        .url
+
+    if (isPrePop && LoansCheckStatusUtils.checkLoansSection(userAnswers, srn)) {
+      (Check, wereLoans.fold(firstQuestionPageUrl)(_ => listPageUrl))
+    } else {
+      val numRecorded = userAnswers.get(LoansProgress.all()).getOrElse(Map.empty).count(_._2.completed)
 
       val getInProgressUrl = userAnswers
         .map(LoansProgress.all())
@@ -346,6 +342,7 @@ object TaskListStatusUtils {
         case (Some(true), _) => (Recorded(numRecorded, "loans"), listPageUrl)
       }
     }
+  }
 
   def getBorrowingTaskListStatusAndLink(userAnswers: UserAnswers, srn: Srn): (TaskListStatus, String) = {
     val wereBorrowings = userAnswers.get(MoneyBorrowedPage(srn))

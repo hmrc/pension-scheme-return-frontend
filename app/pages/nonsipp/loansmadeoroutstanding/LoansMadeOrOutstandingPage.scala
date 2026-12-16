@@ -16,9 +16,13 @@
 
 package pages.nonsipp.loansmadeoroutstanding
 
+import queries.Removable
 import pages.QuestionPage
 import models.SchemeId.Srn
-import play.api.libs.json.JsPath
+import play.api.libs.json.{JsObject, JsPath}
+import models.UserAnswers
+
+import scala.util.{Success, Try}
 
 case class LoansMadeOrOutstandingPage(srn: Srn) extends QuestionPage[Boolean] {
 
@@ -26,4 +30,16 @@ case class LoansMadeOrOutstandingPage(srn: Srn) extends QuestionPage[Boolean] {
 
   override def toString: String = "schemeHadLoans"
 
+  override def cleanup(value: Option[Boolean], userAnswers: UserAnswers): Try[UserAnswers] =
+    if (value.contains(false)) {
+      userAnswers.removeOnly(List(LoansMadeOrOutstandingPage.LoanTransactions, LoansProgress.all()))
+    } else {
+      Success(userAnswers)
+    }
+}
+
+object LoansMadeOrOutstandingPage {
+  private object LoanTransactions extends Removable[JsObject] {
+    override def path: JsPath = Paths.loanTransactions
+  }
 }
